@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tracker Permintaan GA - PT Maximus Indo Asia</title>
+<style>
+:root{color-scheme:light;--bg:#fff0f6;--card:#fff;--ink:#4a1830;--mute:#855069;--line:#f4bfd5;--accent:#f472b6;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#22101a;--card:#321826;--ink:#ffe8f2;--mute:#dba6bf;--line:#61324a;--bad:#ff8a80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{background:#9d1b5c;color:#fff;padding:20px;border-bottom:6px solid var(--accent)}h1{margin:0;font-size:1.5rem}
+main{max-width:1200px;margin:auto;padding:16px}h2{font-size:1.1rem;margin:24px 0 8px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));background:var(--card);border:1px solid var(--line)}
+.stats div{padding:12px;border-right:1px solid var(--line)}.stats b{display:block;font-size:1.8rem}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line)}
+table{width:100%;border-collapse:collapse}th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:7px 10px}
+button{cursor:pointer}.main{background:var(--accent);color:#3b0a22;border-color:var(--accent);font-weight:600}
+.late{color:var(--bad);font-weight:700}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);width:min(640px,94vw)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}label{display:grid;font-size:.85rem;color:var(--mute)}
+</style></head><body>
+<header><h1>Tracker Permintaan GA</h1>PT Maximus Indo Asia</header>
+<main>
+<div class="bar" id="per"></div>
+<div class="stats" id="stats"></div>
+<h2>Per kategori</h2><div class="scroll"><table id="byK"></table></div>
+<h2 id="judul"></h2>
+<div class="bar"><button class="main" id="add">Tambah permintaan</button><input id="q" placeholder="Cari tiket, pemohon, deskripsi">
+<select id="fs"></select>
+<button id="csv">Unduh CSV</button><button id="bak">Unduh backup</button><button id="res">Pulihkan backup</button><input type="file" id="file" accept=".json" hidden></div>
+<div class="scroll"><table id="log"></table></div>
+<p>Data tersimpan di browser perangkat ini saja. Unduh backup secara berkala.</p>
+</main>
+<dialog id="dlg"><h2 id="dt"></h2><form method="dialog" id="f"></form></dialog>
+<script>
+const K=['ATK & Supplies','Maintenance & Perbaikan','Kendaraan & Transport','Pengadaan Aset','Kebersihan & Pantry','Perizinan/Dokumen','Lainnya'],
+P=['Urgent','High','Medium','Low'],S=['Pending','In Progress','Waiting Approval','Done','Cancelled'];
+const F=[['id','ID Tiket'],['tgl','Tanggal Request','date'],['div','Divisi/Cabang'],['nama','Nama Pemohon'],['kat','Kategori',K],['desk','Deskripsi Permintaan','area'],['pri','Prioritas',P],['due','Target Selesai','date'],['st','Status',S],['pic','PIC GA'],['done','Tanggal Selesai','date'],['link','Link Bukti/Nota','url'],['cat','Catatan','area']];
+// Tempel URL web app Apps Script di antara tanda kutip
+const API='';
+const KEY='ga-tracker-v1',$=i=>document.getElementById(i);
+const day=n=>{const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString('en-CA')};
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let data,edit=null;
+try{data=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!Array.isArray(data))data=[{id:'GA-'+day(0).slice(0,4)+'-001',tgl:day(-3),div:'Finance',nama:'Contoh Pemohon',kat:K[0],desk:'Contoh: pengadaan kertas A4 10 rim (boleh dihapus)',pri:'High',due:day(1),st:'Pending',pic:'Contoh PIC'}];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){document.body.prepend('Gagal menyimpan. Unduh backup sekarang.')}};
+const open=r=>r.st!=='Done'&&r.st!=='Cancelled';
+const check=r=>!open(r)?'SELESAI':!r.due?'':r.due<day(0)?'OVERDUE!':r.due===day(0)?'HARI INI':r.due===day(1)?'H-1':'AMAN';
+const opts=a=>a.map(x=>`<option>${esc(x)}</option>`).join('');
+let per='hari';
+const PER={hari:['Hari ini',r=>r.tgl===day(0)],bulan:['Bulan ini',r=>String(r.tgl).slice(0,7)===day(0).slice(0,7)],belum:['Belum selesai',open],semua:['Semua',()=>true]};
+function sum(id,key,list,src){$(id).innerHTML='<tr><th></th><th>Total</th><th>Belum</th><th>Selesai</th><th>Overdue</th></tr>'+list.map(n=>{const a=src.filter(r=>r[key]===n);return `<tr><td>${esc(n)}</td><td>${a.length}</td><td>${a.filter(open).length}</td><td>${a.filter(r=>r.st==='Done').length}</td><td>${a.filter(r=>check(r)==='OVERDUE!').length}</td></tr>`}).join('')}
+function draw(){
+const src=data.filter(PER[per][1]);
+$('per').innerHTML=Object.entries(PER).map(([k,[l,f]])=>`<button data-p="${k}" class="${k===per?'main':''}" aria-pressed="${k===per}">${l} (${data.filter(f).length})</button>`).join('');
+$('judul').textContent='Daftar permintaan: '+PER[per][0].toLowerCase();
+$('stats').innerHTML=[['Total request',src.length],...S.slice(0,4).map(s=>[s,src.filter(r=>r.st===s).length]),['Overdue',src.filter(r=>check(r)==='OVERDUE!').length]].map(([l,n])=>`<div><b>${n}</b>${l}</div>`).join('');
+sum('byK','kat',K,src);
+const q=$('q').value.toLowerCase(),rows=src.filter(r=>(!$('fs').value||r.st===$('fs').value)&&Object.values(r).join(' ').toLowerCase().includes(q));
+$('log').innerHTML='<tr><th>Tiket</th><th>Pemohon</th><th>Permintaan</th><th>Prioritas</th><th>Target</th><th>Status</th><th></th></tr>'+(rows.map(r=>`<tr><td>${esc(r.id)}<br>${esc(r.tgl)}</td><td>${esc(r.nama)}<br>${esc(r.div)}</td><td>${esc(r.desk)}<br><small>${esc(r.kat)}. PIC: ${esc(r.pic)}</small></td><td>${esc(r.pri)}</td><td>${esc(r.due)}<br><span class="${check(r)==='OVERDUE!'?'late':''}">${check(r)}</span></td><td>${esc(r.st)}</td><td><button data-e="${esc(r.id)}">Ubah</button> <button data-d="${esc(r.id)}">Hapus</button></td></tr>`).join('')||'<tr><td colspan="7">Belum ada permintaan yang cocok.</td></tr>')}
+function show(r){edit=r;$('dt').textContent=r?'Ubah '+r.id:'Permintaan baru';
+$('f').innerHTML=F.slice(1).map(([k,l,t])=>`<label>${l}${Array.isArray(t)?`<select name="${k}">${opts(t)}</select>`:t==='area'?`<textarea name="${k}"></textarea>`:`<input name="${k}" type="${t||'text'}">`}</label>`).join('')+'<button class="main" value="ok">Simpan</button><button value="x" formnovalidate>Batal</button>';
+const v=r||{tgl:day(0),pri:'Medium'};for(const [k] of F.slice(1))if(v[k])$('f').elements[k].value=v[k];
+for(const k of ['nama','desk'])$('f').elements[k].required=true;$('dlg').returnValue='';$('dlg').showModal()}
+$('dlg').onclose=()=>{if($('dlg').returnValue!=='ok')return;const v=Object.fromEntries(new FormData($('f')));
+if(v.st==='Done'&&!v.done)v.done=day(0);
+if(API){api({action:edit?'update':'add',id:edit&&edit.id,row:v,code:edit?code():''}).catch(fail);return}
+if(edit)Object.assign(edit,v);else{const y=day(0).slice(0,4),n=Math.max(0,...data.filter(r=>r.id.includes(y)).map(r=>+r.id.split('-')[2]||0))+1;data.push({id:`GA-${y}-${String(n).padStart(3,'0')}`,...v})}save();draw()};
+async function api(body){const res=await fetch(API,body?{method:'POST',body:JSON.stringify(body)}:undefined);const j=await res.json();if(!j.ok)throw Error(j.error);data=j.data;draw()}
+const fail=x=>alert('Gagal: '+x.message);
+const code=()=>prompt('Kode tim GA:')||'';
+$('log').onclick=e=>{const {e:u,d}=e.target.dataset;if(u)show(data.find(r=>r.id===u));if(d&&confirm('Hapus '+d+'?')){if(API)api({action:'delete',id:d,code:code()}).catch(fail);else{data=data.filter(r=>r.id!==d);save();draw()}}};
+function dl(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+$('csv').onclick=()=>dl('tracker-ga.csv','\ufeff'+[F.map(f=>f[1]),...data.map(r=>F.map(f=>r[f[0]]))].map(a=>a.map(cell).join(',')).join('\r\n'),'text/csv');
+$('bak').onclick=()=>dl('backup-ga-'+day(0)+'.json',JSON.stringify(data),'application/json');
+$('res').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d)||!d.every(r=>r&&typeof r.id==='string'))throw 0;if(confirm('Ganti semua data dengan isi backup?')){data=d;save();draw()}}catch(x){alert('File backup tidak valid.')}e.target.value=''};
+$('fs').innerHTML='<option value="">Semua status</option>'+opts(S);
+$('add').onclick=()=>show(null);$('per').onclick=e=>{const p=e.target.dataset.p;if(p){per=p;draw()}};$('q').oninput=$('fs').onchange=draw;draw();
+if(API){data=[];draw();$('res').hidden=true;document.querySelector('main>p').textContent='Data tersimpan bersama di Google Sheets. Muat ulang halaman untuk melihat data terbaru.';api().catch(fail)}
+</script></body></html>
